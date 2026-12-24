@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Usage meter</title>
+<meta name="claude:search" content="A small floating desktop widget for Mac that shows how much of your Claude plan you have used: the current five-hour session and the weekly limits, each with a bar and a countdown to its reset. It shrinks to a small tile, shows or hides with a keyboard shortcut, drawn in crayon and ink on white paper with little dials, and puts the percentage in the menu bar. Also called a usage monitor, limit tracker or token gauge.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","overlay","menu-bar","shortcuts"]}</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Same look as the app icon: near white paper, waxy crayon in green, blue and violet, one loose ink line on top.
+   Orange from 70% and red from 90% are kept for warnings. In dark mode the paper is dark and the ink turns to chalk. */
+:root{color-scheme:light dark;--paper:light-dark(#FFFEFA,#1F1C2B);--ink:light-dark(#1B1530,#FBF7EC);--soft:light-dark(#625C74,#B9B3C6);--line:light-dark(#1B153033,#FBF7EC33);
+--blue:light-dark(#4F78F2,#6E92FF);--green:light-dark(#25B47E,#35C88F);--violet:light-dark(#8D63EC,#A585F7);--orange:light-dark(#F58A3C,#FF9D54);--red:light-dark(#EC5555,#FF7272);--yellow:#FFCB45}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-look=light][data-look]{color-scheme:light}:root[data-look=dark][data-look]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 14px/1.4 "Shantell Sans","Chalkboard SE","Comic Sans MS",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;font-weight:700;line-height:1.2;color:inherit;background:none;border:0;padding:0;cursor:pointer;position:relative;isolation:isolate}
+/* a crayon blob behind a button */
+button::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:12px;background:transparent;filter:url(#wax)}
+:focus-visible{outline:2.5px dashed var(--blue);outline-offset:2px;border-radius:8px}
+svg{display:block;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.wax{filter:url(#wax-line);stroke:var(--c)}.pale{filter:url(#rough-line);stroke:color-mix(in srgb,var(--c) 20%,var(--paper))}.ink{filter:url(#rough-line);stroke:var(--ink)}
+/* normal view */
+#widget{width:300px;padding:12px 16px 14px;user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;gap:1px;margin:0 -5px 10px 0}
+header h1{font-size:18px;font-weight:800;line-height:1.1;margin:0;flex:1;white-space:nowrap}
+header h1 svg{width:112px;height:8px;margin-top:1px;overflow:visible}
+header button{width:27px;height:27px;display:grid;place-items:center}
+header button svg,#pill button svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.9;filter:url(#rough)}
+header button:hover::before,#pill button:hover::before{background:color-mix(in srgb,var(--blue) 26%,var(--paper));inset:1px}
+header button[aria-pressed=true]{color:#1B1530}header button[aria-pressed=true]::before{background:var(--yellow);inset:2px}
+.busy svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.row+.row{margin-top:11px}
+.top{display:flex;align-items:baseline;gap:8px}
+.top span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top b{margin-left:auto;font-size:25px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.crayon{width:100%;height:24px;overflow:visible}
+.row small{display:block;font-size:13px;line-height:1.3;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#note,#nosession{margin:11px 0 0;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+#nosession button{color:var(--ink);text-decoration:underline wavy var(--blue) 1.5px;text-underline-offset:3px}
+#msg p{margin:0 0 10px}#msg code{display:block;font:500 12px/1.5 ui-monospace,Menlo,monospace;border:2px dashed var(--line);border-radius:12px 9px 13px 8px;padding:8px 10px;margin:0 0 12px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;white-space:pre-wrap;max-height:220px;overflow:auto}
+#msg div{display:flex;gap:10px;flex-wrap:wrap}#msg div button,#install{padding:9px 16px;color:#1B1530}#msg div button::before,#install::before{background:var(--yellow)}#msg div button:hover::before,#install:hover::before{background:var(--orange)}
+#msg div button+button{color:var(--ink)}#msg div button+button::before{background:color-mix(in srgb,var(--blue) 28%,var(--paper))}
+/* small tile: one crayon dial per limit */
+#pill{position:relative;width:200px;padding:9px 10px 8px;user-select:none;-webkit-user-select:none}
+#tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;height:100%}
+#pill span{display:flex;flex-direction:column;align-items:center;justify-content:space-between;white-space:nowrap;text-align:center}
+#pill em{font-style:normal;font-weight:700;font-size:13px;line-height:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#pill .dial{width:78px;height:49px;overflow:visible}
+#pill b{font-size:22px;font-weight:800;line-height:21px;font-variant-numeric:tabular-nums}
+#pill small{font-size:11.5px;line-height:13px;color:var(--soft)}
+#pill button{position:absolute;top:4px;right:4px;width:22px;height:22px;display:grid;place-items:center}#pill button svg{width:13px;height:13px;stroke-width:2.2}
+.fresh .row,.fresh #pill span{animation:in .45s ease-out backwards}.fresh .row:nth-child(2),.fresh #pill span:nth-child(2){animation-delay:.08s}.fresh .row:nth-child(3),.fresh #pill span:nth-child(3){animation-delay:.16s}
+@keyframes in{from{opacity:0;transform:translateY(8px) rotate(-1.5deg)}}
+/* inside the app */
+body.app{app-region:drag;-webkit-app-region:drag;overflow:hidden auto;scrollbar-width:none}
+body.app button,body.app a,body.app code{app-region:no-drag;-webkit-app-region:no-drag}
+body.app #widget{width:100%}
+body.app #pill{position:fixed;inset:0;width:auto;app-region:drag;-webkit-app-region:drag}
+/* the page around it, outside the app */
+body.page{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:26px;padding:36px 16px;background:light-dark(#F1EEE6,#14121D)}
+body.page #widget,body.page #pill{background:var(--paper);border-radius:18px;box-shadow:0 10px 30px #1b153026}
+#intro{max-width:440px;text-align:center;font-size:16px;line-height:1.5}
+#intro img{width:104px;height:104px;display:block;margin:0 auto 6px}
+#intro h2{font-size:clamp(28px,6vw,38px);font-weight:800;line-height:1.1;margin:0 0 12px}#intro p{margin:0 0 16px}
+#install{min-height:46px;padding:0 24px;font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body class="page fresh">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="wax" x="-6%" y="-30%" width="112%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".14" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="4" xChannelSelector="R" yChannelSelector="G" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".2 .42" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8 5.4" result="g"/><feComposite in="s" in2="g" operator="in" result="t"/><feComponentTransfer in="s" result="b"><feFuncA type="linear" slope=".66"/></feComponentTransfer><feMerge><feMergeNode in="b"/><feMergeNode in="t"/></feMerge></filter>
+<filter id="rough" x="-10%" y="-30%" width="120%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".12" numOctaves="1" seed="9"/><feDisplacementMap in="SourceGraphic" scale="2.2" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="wax-line" filterUnits="userSpaceOnUse" x="-12" y="-12" width="300" height="76"><feTurbulence type="fractalNoise" baseFrequency=".14" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="4" xChannelSelector="R" yChannelSelector="G" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".2 .42" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8 5.4" result="g"/><feComposite in="s" in2="g" operator="in" result="t"/><feComponentTransfer in="s" result="b"><feFuncA type="linear" slope=".66"/></feComponentTransfer><feMerge><feMergeNode in="b"/><feMergeNode in="t"/></feMerge></filter>
+<filter id="rough-line" filterUnits="userSpaceOnUse" x="-12" y="-12" width="300" height="76"><feTurbulence type="fractalNoise" baseFrequency=".12" numOctaves="1" seed="9"/><feDisplacementMap in="SourceGraphic" scale="2.2" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
+<div id="pill" hidden><div id="tiles"></div><button id="grow" title="Show details" aria-label="Show details"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button></div>
+<main id="widget">
+<header><h1>Claude usage<svg viewBox="0 0 112 8" aria-hidden="true"><g stroke-width="5"><path class="wax" style="--c:var(--green)" d="M3 5q16-3 33-1"/><path class="wax" style="--c:var(--blue)" d="M42 4q16-2 31 0"/><path class="wax" style="--c:var(--violet)" d="M79 4q15-2 30 1"/></g></svg></h1>
+<button id="refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 16 16"><path d="M13.5 8A5.5 5.5 0 1 1 11.7 4M13.5 1.8V4.8H10.5"/></svg></button>
+<button id="look" title="Switch between light and dark" aria-label="Switch between light and dark"><svg viewBox="0 0 16 16"><path d="M13.5 9.6A6 6 0 1 1 6.4 2.5a4.8 4.8 0 0 0 7.1 7.1z"/></svg></button>
+<button id="pin" title="Keep on top of other windows" aria-label="Keep on top of other windows" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="M5.5 1.8h5M6.3 1.8v4.4L4 9.3h8L9.7 6.2V1.8M8 9.3v5"/></svg></button>
+<button id="shrink" title="Shrink to a small tile" aria-label="Shrink to a small tile"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg></button>
+<button id="hide" title="Hide (bring it back from the menu bar)" aria-label="Hide" hidden><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button>
+</header>
+
+<section id="rows" aria-live="off"></section>
+<section id="msg" hidden></section>
+<p id="nosession" hidden>Claude Code reported no session limit. <button id="why">Check account</button></p>
+<p id="note" hidden></p>
+</main>
+<aside id="intro"><img id="face" alt=""><h2>Your Claude limits, always in view</h2>
+<p id="how">The figures above are samples. Install this as an app to see your own.</p>
+<button id="install" hidden>Install as app</button></aside>
+<script>
+{
+const $=id=>document.getElementById(id), el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const H=36e5, EVERY=5*60e3, USAGE='https://claude.ai/settings/usage';
+let D=null, app=false, limits=[], fetched=0, tried=0, busy=false, bin='', pinned=true, tray=false, frameless='', trayErr='', zoom=100, fitting=0, last='', acct=null, report='', recent=null, small=true, keys='';
+try{small=localStorage.small!=='0'}catch{}
+
+/* ---------- reading the report ---------- */
+// "Current session: 23% used · 2h 44m of 5h · resets Oct 9 at 2am (Australia/Melbourne)"
+// Anything may stand between "used" and "resets": Claude Code has changed that part before.
+const parse=text=>text.split('\n').map(l=>l.trim().match(/^([A-Za-z].{2,60}?):?\s+(\d+(?:\.\d+)?)% used\b(.*)$/)).filter(Boolean)
+  .map(m=>{const raw=m[3].match(/\bresets\s+(.+)$/i)?.[1]||'';return{name:m[1],pct:+m[2],raw,at:when(raw)}});
+function when(s,now=Date.now()){
+  const zone=s.match(/\(([^)]+)\)/)?.[1];
+  if(zone&&zone!==Intl.DateTimeFormat().resolvedOptions().timeZone)return null; // show the text as given
+  const m=s.match(/^(?:([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:, (\d{4}))?(?:,| at)? )?(\d{1,2})(?::(\d\d))?\s?(am|pm)?/i);
+  if(!m||(!m[5]&&!m[6]))return null;
+  const h=m[6]?+m[4]%12+(/pm/i.test(m[6])?12:0):+m[4], d=new Date(now);
+  d.setHours(h,+(m[5]||0),0,0);
+  if(!m[1]){if(d<now)d.setDate(d.getDate()+1);return +d}
+  const mon='JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1][0].toUpperCase()+m[1].slice(1).toLowerCase())/3;
+  if(mon<0)return null;
+  d.setFullYear(+(m[3]||d.getFullYear()),mon,+m[2]);
+  if(!m[3]&&now-d>180*24*H)d.setFullYear(d.getFullYear()+1);
+  return +d;
+}
+const left=ms=>{const m=Math.max(1,Math.round(ms/6e4)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);
+  return d?`${d} d ${h} h`:h?`${h} h ${m%60} min`:`${m} min`};
+const brief=ms=>{const m=Math.max(1,Math.round(ms/6e4)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);
+  return(d?`${d}d ${h}h`:h>9?`${h}h`:h?`${h}h ${m%60}m`:`${m} min`)+' left'};
+const clock=t=>new Date(t).toLocaleString([],{...(t-Date.now()>20*H?{weekday:'short'}:{}),hour:'numeric',minute:'2-digit'});
+
+/* ---------- light and dark ---------- */
+let look='auto';try{look=localStorage.look||'auto'}catch{}
+function wear(v){look=v;const d=document.documentElement;if(v==='auto')delete d.dataset.look;else d.dataset.look=v;try{localStorage.look=v}catch{}}
+const isDark=()=>getComputedStyle(document.documentElement).colorScheme==='dark'||getComputedStyle(document.documentElement).colorScheme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches;
+wear(look);
+
+/* ---------- drawing ---------- */
+const tint=l=>`var(${l.pct>=90?'--red':l.pct>=70?'--orange':/session/i.test(l.name)?'--blue':/all models/i.test(l.name)?'--green':'--violet'})`;
+const hue=(e,c)=>{e.style.setProperty('--c',c);return e};
+const pic=(cls,box,html)=>{const t=document.createElement('template');t.innerHTML=`<svg class="${cls}" viewBox="${box}" aria-hidden="true">${html}</svg>`;return t.content.firstChild}; // numbers only, never text from the report
+// A crayon bar with an ink tick for how much of the time has passed
+const crayon=(pct,gone)=>{const x=9+250*Math.min(100,pct)/100;return pic('crayon','0 0 268 24',
+  `<path class="pale" stroke-width="13" d="M9 12.5Q134 10.5 259 12.5"/><path class="wax" stroke-width="14" d="M9 12.5Q${((9+x)/2).toFixed(1)} 11 ${Math.max(9.1,x).toFixed(1)} 12.3"/>`+(gone>=0&&gone<=1?`<path class="ink" stroke-width="3" d="M${(10+250*gone).toFixed(1)} 2.5q-2 9 -1.4 19"/>`:''))};
+// The icon's dial: crayon arc, ink needle in one stroke with a loop at the hub
+const needle=a=>{const p=(x,y)=>`${(40-x*Math.cos(a)-y*Math.sin(a)).toFixed(1)} ${(38-x*Math.sin(a)+y*Math.cos(a)).toFixed(1)}`; // x runs along the needle
+  return `M${p(30,0)}L${p(3,0)}C${p(-3,0)} ${p(-9,-1)} ${p(-8,-5)}C${p(-6,-9)} ${p(0,-5)} ${p(3,5)}`};
+const dial=pct=>{const f=Math.min(100,pct)/100,at=(t,r=29)=>`${(40-r*Math.cos(t*Math.PI)).toFixed(2)} ${(38-r*Math.sin(t*Math.PI)).toFixed(2)}`;return pic('dial','0 0 80 50',
+  `<path class="pale" stroke-width="12" d="M${at(0)}A29 29 0 0 1 ${at(1)}"/><path class="wax" stroke-width="13" d="M${at(0)}A29 29 0 0 1 ${at(Math.max(.004,f))}"/><path class="ink" stroke-width="3.2" d="${needle(f*Math.PI)}"/>`)};
+function draw(){
+  const now=Date.now();
+  $('rows').replaceChildren(...limits.map(l=>{
+    const span=/session/i.test(l.name)?5*H:/week/i.test(l.name)?168*H:0, gone=l.at&&span?1-(l.at-now)/span:-1;
+    const bar=el('div',{},crayon(l.pct,gone));
+    if(gone>=0&&gone<=1)bar.title=`${Math.round(gone*100)}% of the time has passed. Colour short of the ink mark means you are using it slower than the clock.`;
+    const pc=el('b',{textContent:Math.round(l.pct)+'%'});
+    return hue(el('div',{className:'row'},el('div',{className:'top'},el('span',{textContent:l.name,title:l.name}),pc),bar,
+      el('small',{textContent:l.at?(l.at>now?`Resets in ${left(l.at-now)}, ${clock(l.at)}`:'Reset just now, updating'):l.raw?`Resets ${l.raw}`:'No reset time given'})),tint(l));
+  }));
+  const strip=limits.filter((l,i)=>/session|all models/i.test(l.name)||l.pct>=70||limits.length===1);
+  $('tiles').replaceChildren(...strip.map(l=>{
+    const b=el('b',{textContent:Math.round(l.pct)+'%'});
+    return hue(el('span',{title:`${l.name}${l.at?`, resets in ${left(l.at-now)}`:''}`},el('em',{textContent:/session/i.test(l.name)?'Session':/all models/i.test(l.name)?'Week':l.name.match(/\((.+)\)/)?.[1]||l.name}),dial(l.pct),b,el('small',{textContent:l.at>now?brief(l.at-now):'\u00a0'})),tint(l))}));
+  const none=app&&limits.length&&!limits.some(l=>/session/i.test(l.name));
+  $('nosession').hidden=!none;
+  if(none&&recent){
+    $('rows').prepend(hue(el('div',{className:'row'},el('div',{className:'top'},el('span',{textContent:'Last 5 hours'}),el('b',{textContent:`+${recent.pct}%`})),
+      el('small',{textContent:`of your week${now-recent.since<4.9*H?`, since ${clock(recent.since)}`:''}`})),'var(--blue)'));
+    $('tiles').prepend(hue(el('span',{title:'Share of your weekly limit used in the last 5 hours'},el('em',{textContent:'Last 5 h'}),dial(recent.pct),el('b',{textContent:`+${recent.pct}%`}),el('small',{textContent:'of the week'})),'var(--blue)'));
+  }
+  fit();
+}
+const $grow=$('grow');
+const note=t=>{$('note').textContent=t||'';$('note').hidden=!t;fit()};
+function message(text,code,...buttons){
+  $('msg').hidden=!text;$('rows').hidden=!!text;
+  if(text)$('nosession').hidden=true;
+  if(text)$('msg').replaceChildren(el('p',{textContent:text}),...(code?[el('code',{textContent:code})]:[]),
+    el('div',{},...buttons.map(([t,f])=>el('button',{textContent:t,onclick:f}))));
+  fit();
+}
+function fit(){
+  const strip=small&&$('msg').hidden&&limits.length>0;
+  $('pill').hidden=!strip;$('widget').hidden=strip;
+  if(app){clearTimeout(fitting);fitting=setTimeout(resize,60)}
+}
+// The Claude app's zoom also zooms this page, but windows are sized in screen points. Undo the zoom, then size in points.
+async function resize(again=2){
+  const w=await D.window.getBounds().catch(()=>null); if(!w||!innerWidth)return;
+  const z=Math.min(3,Math.max(.4,w.width/innerWidth)); zoom=Math.round(z*100);
+  document.documentElement.style.zoom=Math.abs(z-1)>.02?1/z:'';
+  const strip=!$('pill').hidden, box=$(strip?'tiles':'widget').getBoundingClientRect();
+  if(!box.height)return;
+  const n=$('tiles').children.length, width=strip?Math.max(200,n*93+14):300, height=strip?116:Math.ceil(box.height*z), k=width+'x'+height;
+  if(k===last)return;
+  try{await D.window.place({pin:'top_right',width,height});last=k;if(again)fitting=setTimeout(resize,250,again-1)}catch{}
+}
+function size(v){small=v;try{localStorage.small=v?'1':'0'}catch{}fit()}
+
+/* ---------- asking Claude Code ---------- */
+const q=s=>`'${s.replace(/'/g,`'\\''`)}'`;
+async function find(){
+  if(bin)return bin;
+  const r=await D.childProcess.exec(`for f in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude "$HOME/.claude/local/claude" "$HOME/.bun/bin/claude" "$HOME/.npm-global/bin/claude"; do [ -x "$f" ] && echo "FOUND:$f" && exit 0; done
+/bin/zsh -ilc 'echo "FOUND:$(whence -p claude)"' 2>/dev/null`,{timeout:15000,input:''});
+  return bin=(r.stdout.match(/FOUND:(\/.+)/)||[])[1]?.trim()||'';
+}
+// Runs from the temp folder, without API keys (so it reports the plan), hooks, MCP servers or a saved session.
+const run=args=>D.childProcess.exec(`cd "\${TMPDIR:-/tmp}" && PATH=${q(bin.replace(/\/[^/]+$/,''))}:/opt/homebrew/bin:/usr/local/bin:$PATH exec env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ${q(bin)} ${args}`,{timeout:60000,input:''});
+async function who(){ if(!acct)try{acct=JSON.parse((await run('auth status')).stdout)}catch{} }
+// Adds up the rises in the weekly percentage over the last 5 hours. A drop means the week was reset.
+function track(got){
+  const w=got.find(l=>/all models/i.test(l.name)); if(!w)return; const now=Date.now(); let h=[];
+  try{h=JSON.parse(localStorage.week||'[]')}catch{}
+  h.push([now,w.pct]); while(h.length>1&&h[1][0]<=now-5*H)h.shift();
+  try{localStorage.week=JSON.stringify(h)}catch{}
+  let up=0; for(let i=1;i<h.length;i++)up+=h[i][1]>=h[i-1][1]?h[i][1]-h[i-1][1]:h[i][1];
+  recent={pct:Math.round(up),since:Math.max(h[0][0],now-5*H)};
+}
+async function why(){
+  await who(); const a=acct||{};
+  message('This is what Claude Code reports. Check that the account is the one with your plan.',
+    [`Account: ${a.email||'not given'}`,`Plan: ${a.planTier||a.subscriptionType||'not given'}`,`Program: ${bin}`,`Title bar removed: ${frameless}`,`Menu bar item: ${tray?'on':trayErr||'off'}`,`Shortcut: ${KEYS[keys]||'none'}`,`Zoom: ${zoom}%`,'',...report.split('\n').filter(l=>/% used|subscription/.test(l))].join('\n'),
+    ['Back',()=>{message('');draw()}],copy());
+}
+async function refresh(){
+  if(busy||!app)return; busy=true; tried=Date.now(); $('refresh').className='busy';
+  const retry=['Try again',refresh];
+  try{
+    if(!await find())return message('Claude Code is not on this Mac yet. The widget reads your limits through it. Paste this in Terminal, then sign in:','curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login',copy(),retry);
+    const r=await run(`-p /usage --output-format json --no-session-persistence --strict-mcp-config --settings '{"disableAllHooks":true}'`);
+    let text='';try{text=String(JSON.parse(r.stdout).result||'')}catch{}
+    const got=parse(text);
+    if(got.length){report=text;track(got);
+      if(!got.some(l=>/session/i.test(l.name)))await who();
+      if(!fetched)setTimeout(()=>document.body.classList.remove('fresh'),1300);
+      limits=got;fetched=Date.now();message('');note('');draw();return setTray()}
+    if(limits.length)return note(`Could not update. Showing figures from ${clock(fetched)}.`);
+    const s=await run('auth status');let a={};try{a=JSON.parse(s.stdout)}catch{}
+    if(a.loggedIn===false)return message('Claude Code is not signed in. Paste this in Terminal and use the account with your plan:',`${/^[\w./@+-]+$/.test(bin)?bin:q(bin)} auth login`,copy(),retry);
+    message('Claude Code gave no limits. It may need an update, or be signed in with an API key instead of a paid plan.',`${/^[\w./@+-]+$/.test(bin)?bin:q(bin)} update`,copy(),retry);
+    if(r.stderr||text)note((r.stderr||text).trim().slice(0,160));
+  }catch(e){ bin='';
+    if(limits.length)note(`Could not update. Showing figures from ${clock(fetched)}.`);
+    else message(`Could not run Claude Code: ${e.message}`,'',retry,['Permissions',()=>D.permissions.manage().then(start,()=>{})]);
+  }finally{busy=false;$('refresh').className=''}
+}
+const copy=()=>['Copy',e=>{const b=e.target;navigator.clipboard.writeText($('msg').querySelector('code').textContent).then(()=>b.textContent='Copied',()=>b.textContent='Select it to copy')}];
+
+/* ---------- app icon: a crayon dial with an ink needle on cream paper, drawn as SVG on a 1024 grid ---------- */
+const squircle=(()=>{let d='';for(let i=0;i<=180;i++){const t=i/180*2*Math.PI,c=Math.cos(t),s=Math.sin(t),f=v=>Math.sign(v)*Math.abs(v)**.4*412+512;d+=(i?'L':'M')+f(c).toFixed(1)+' '+f(s).toFixed(1)}return d+'Z'})();
+const iconSVG=()=>{
+  let seed=7; const rnd=k=>((seed=seed*16807%2147483647)/2147483647-.5)*2*k;
+  // One crayon pass: an arc whose radius wanders a little, like a hand going round
+  const pass=(r,a,b)=>{let d='';const w=rnd(3),p=rnd(3);for(let t=a;t<=b;t+=6){const q=t*Math.PI/180,R=r+7*Math.sin(t/23+w)+4*Math.sin(t/9+p);d+=(d?'L':'M')+(512+R*Math.cos(q)).toFixed(1)+' '+(602+R*Math.sin(q)).toFixed(1)}return d};
+  const seg=(a,b,c)=>`<g stroke="${c}" stroke-width="34" filter="url(#wax)">${[186,206,226,246,266,286,306].map(r=>`<path d="${pass(r,a+rnd(5),b+rnd(5))}"/>`).join('')}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs>
+<filter id="wax" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="15" xChannelSelector="R" yChannelSelector="G" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".05 .11" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8 5.6" result="g"/><feComposite in="s" in2="g" operator="in" result="top"/><feComponentTransfer in="s" result="base"><feFuncA type="linear" slope=".66"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="top"/></feMerge></filter>
+<filter id="ink" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="1" seed="9"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="13"/></filter></defs>
+<path d="${squircle}" fill="#000" opacity=".22" transform="translate(0 12)" filter="url(#soft)"/><path d="${squircle}" fill="#FFFEFA"/>
+${seg(152,222,'#25B47E')}${seg(236,303,'#4F78F2')}${seg(317,388,'#8D63EC')}
+<path filter="url(#ink)" stroke="#1B1530" stroke-width="33" d="M716 330C664 408 606 488 562 560C534 606 500 662 452 646C404 626 418 552 476 556C530 562 552 622 612 636"/>
+<path d="${squircle}" stroke="#1B1530" stroke-opacity=".12" stroke-width="5"/></svg>`;
+};
+async function iconPNG(size=512){
+  const i=new Image(); i.src='data:image/svg+xml,'+encodeURIComponent(iconSVG()); await i.decode();
+  for(const n of [size,384,256]){const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(i,0,0,n,n);const u=c.toDataURL('image/png');if(u.length<25e4||n===256)return u}
+}
+
+/* ---------- menu bar, menus ---------- */
+function gauge(size,pct){
+  const c=el('canvas',{width:size,height:size}),g=c.getContext('2d'),m=size/2,r=size*.36;
+  g.lineWidth=size*.16;g.lineCap='round';const a=Math.PI*.75,s=Math.PI*1.5,col='#000';
+  g.strokeStyle=col;g.globalAlpha=.3;g.beginPath();g.arc(m,m*1.04,r,a,a+s);g.stroke();
+  g.globalAlpha=1;g.beginPath();g.arc(m,m*1.04,r,a,a+s*Math.max(.02,Math.min(1,pct/100)));g.stroke();
+  return c.toDataURL('image/png');
+}
+const show=()=>D.window.show().then(()=>{last='';fit()},()=>{});
+const hide=()=>D.window.hide().catch(()=>{});
+const KEYS={'Alt+Shift+U':'Option Shift U','Control+Alt+U':'Control Option U','CmdOrCtrl+Alt+U':'Command Option U'};
+async function bind(want){ // try the chosen shortcut first, then the others in case another app holds it
+  await D.globalShortcut.unregisterAll().catch(()=>{}); keys='';
+  for(const k of [want,...Object.keys(KEYS).filter(k=>k!==want)]){
+    if(!KEYS[k])break;
+    if(await D.globalShortcut.register(k,()=>document.hidden?show():hide()).catch(()=>false)){keys=k;break}
+  }
+  try{localStorage.keys=want}catch{}
+  return setTray();
+}
+const actions=()=>[{label:'Shortcut to show or hide',submenu:[...Object.entries(KEYS).map(([k,label])=>({label,type:'radio',checked:keys===k,click:()=>bind(k)})),{label:'Off',type:'radio',checked:!keys,click:()=>bind('off')}]},{label:'Appearance',submenu:[['auto','Match system'],['light','Light'],['dark','Dark']].map(([v,label])=>({label,type:'radio',checked:look===v,click:()=>{wear(v);setTray()}}))},{label:'Small tile',type:'checkbox',checked:small,click:()=>{size(!small);setTray()}},{label:'Refresh now',click:refresh},{label:'Account and raw report',click:()=>{show();why()}},{label:'Open usage page',href:USAGE},{label:'Keep on top',type:'checkbox',checked:pinned,click:togglePin}];
+async function setTray(){
+  const s=limits.find(l=>/session/i.test(l.name))||limits[0];
+  try{ tray=await D.tray.set({icon:gauge(44,s?s.pct:0),title:s?Math.round(s.pct)+'%':'',toolTip:'Claude usage',
+    menu:[...limits.map(l=>({label:`${l.name}: ${Math.round(l.pct)}%`,enabled:false})),{type:'separator'},{label:'Show widget',click:show},...actions()]}) }catch(e){tray=false;trayErr=e.message}
+  $('hide').hidden=!(tray||keys);
+  $('hide').title=tray?'Hide (bring it back from the menu bar)':`Hide (${KEYS[keys]} brings it back)`;
+}
+const options=()=>({frame:false,alwaysOnTop:pinned,dragHeight:0,resizable:false,maximizable:false,fullscreenable:false,hasShadow:true,roundedCorners:true,width:300,height:230});
+// Takes the title bar off. Tries the smallest limits first, then roomier ones if this Mac refuses them. True: the page is reloading.
+async function dress(){
+  for(const min of [{minWidth:90,minHeight:34},{minWidth:200,minHeight:80},{}]){
+    try{const r=await D.window.setOptions({...options(),...min});
+      frameless=r.applied==='next_open'?'after a restart':'yes';
+      if(r.applied==='next_open')note('Quit and reopen the app once to remove its title bar.');
+      return r.reloading}
+    catch(e){frameless=e.message; if(!/^EINVAL/.test(e.message))break}
+  }
+  note(`Could not remove the title bar: ${frameless}`); return false;
+}
+async function togglePin(){ pinned=!pinned; await dress(); $('pin').setAttribute('aria-pressed',pinned) } // the page reloads with the new setting
+
+/* ---------- start ---------- */
+let begun=false;
+async function start(){
+  const p=await D.permissions.state();
+  if(Object.values(p).every(v=>v==='unavailable'))return void setTimeout(start,3000);
+  if(p['full-access']==='denied'||p['full-access']==='unavailable')
+    return message('The widget needs permission to run Claude Code on this Mac.','',['Open permissions',()=>D.permissions.manage().then(start,()=>{})]);
+  if(p['full-access']==='prompt'||p.overlay==='prompt'||p.shortcuts==='prompt')
+    return message('Allow the widget to run Claude Code, which reports your limits, to float on your screen, and to use a shortcut key.','',['Set up',()=>D.permissions.request().then(start,e=>note(e.message))]);
+  message('');
+  if(p.overlay==='granted'){
+    pinned=(await D.window.getOptions().catch(()=>null))?.options?.alwaysOnTop??true;
+    $('pin').setAttribute('aria-pressed',pinned);
+    if(await dress())return;
+    D.window.setVisibleOnAllWorkspaces(true).catch(()=>{});
+    let placed=1;try{placed=localStorage.placed;localStorage.placed=1}catch{}
+    if(!placed)await D.window.place({anchor:'top_right',margin:16}).catch(()=>{});
+  }else{$('pin').hidden=true;frameless='floating not allowed'}
+  if(begun)return refresh(); begun=true;
+  let want='Alt+Shift+U';try{want=localStorage.keys||want}catch{}
+  await bind(want); refresh();
+  setInterval(()=>{ const now=Date.now();
+    if(!$('msg').hidden)return;
+    draw();
+    const reset=limits.some(l=>l.at&&l.at<now&&l.at>fetched);
+    if(now-tried>(reset?6e4:EVERY))refresh();
+  },20e3);
+}
+$('refresh').onclick=refresh; $('hide').onclick=hide; $('look').onclick=()=>{wear(isDark()?'light':'dark');if(app)setTray()}; $('why').onclick=why; $('shrink').onclick=()=>size(true); $grow.onclick=()=>size(false); $('pin').onclick=()=>app&&togglePin();
+addEventListener('contextmenu',e=>{if(app){e.preventDefault();D.Menu.popup(actions()).catch(()=>{})}});
+addEventListener('resize',()=>{if(app){clearTimeout(fitting);fitting=setTimeout(resize,250,0)}});
+document.addEventListener('visibilitychange',()=>{if(app&&!document.hidden){last='';fit();if(begun&&/^(ENOTSUP|EPERM|ECANCELED)/.test(frameless))dress();if(begun&&Date.now()-tried>6e4)refresh()}});
+
+document.fonts?.ready.then(()=>{last='';fit()});
+const n=Date.now();
+limits=[{name:'Current session',pct:34,at:n+2.2*H},{name:'Current week (all models)',pct:72,at:n+61*H}]; const wasSmall=small; small=false; draw();
+(async()=>{
+  D=await window.claude?.use?.('desktop')??null;
+  if(D?.fs){
+    app=true;small=wasSmall;limits=[];$('rows').replaceChildren();$('nosession').hidden=true;$('pill').hidden=true;$('widget').hidden=false;document.body.className='app fresh';$('intro').hidden=true;
+    iconPNG().then(u=>D.app.dock.setIcon(u)).catch(()=>{});
+    if(await D.os.platform().catch(()=>'')!=='darwin')note('Built for Mac. It may not find Claude Code on other systems.');
+    return start().catch(e=>note(e.message));
+  }
+  iconPNG().then(u=>$('face').src=u).catch(()=>$('face').hidden=true);
+  const state=await D?.install?.state().catch(()=>'')??'', b=$('install');
+  if(state==='available'||state==='installed'&&D.install.open){
+    const open=state==='installed';b.hidden=false;b.textContent=open?'Open app':'Install as app';
+    if(open)$('how').textContent='The figures above are samples. Your own are in the installed app.';
+    b.onclick=()=>D.install[open?'open':'request']().then(s=>{if(s==='installed')$('how').textContent='Installed. Open Usage meter from your apps and press Set up.';if(s==='failed')$('how').textContent='That did not work. Try Install as app in the artifact menu.'},()=>{});
+  }else $('how').textContent='The figures above are samples. To see your own, open this page in the Claude desktop app on your Mac and install it as an app.';
+})();
+}
+</script></body></html>
