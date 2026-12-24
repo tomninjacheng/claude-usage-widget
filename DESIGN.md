@@ -6,7 +6,7 @@ The widget went through several looks. This page explains the choices, so you ca
 
 | | Crayon | Poster |
 |---|---|---|
-| Look | Waxy crayon strokes and a loose ink line on near white paper | Thick dark outlines, hard shadows, flat bright colours |
+| Look | Waxy crayon strokes and a loose ink line on pure white paper | Thick dark outlines, hard shadows, flat bright colours |
 | Small tile | A dial per limit, with a needle | A filled card per limit, with a large number |
 | Best for | A friendly desktop, and matching the crayon app icon | Reading the number from across the desk |
 | Weak point | Numbers in the tile are smaller | Louder, and the normal view is about 60 points taller |

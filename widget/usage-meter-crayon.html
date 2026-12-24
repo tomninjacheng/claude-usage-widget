@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
-/* Same look as the app icon: near white paper, waxy crayon in green, blue and violet, one loose ink line on top.
+/* Same look as the app icon: white paper, waxy crayon in green, blue and violet, one loose ink line on top.
    Orange from 70% and red from 90% are kept for warnings. In dark mode the paper is dark and the ink turns to chalk. */
-:root{color-scheme:light dark;--paper:light-dark(#FFFEFA,#1F1C2B);--ink:light-dark(#1B1530,#FBF7EC);--soft:light-dark(#625C74,#B9B3C6);--line:light-dark(#1B153033,#FBF7EC33);
+:root{color-scheme:light dark;--paper:light-dark(#FFFFFF,#1F1C2B);--ink:light-dark(#1B1530,#FAFAFC);--soft:light-dark(#625C74,#B9B3C6);--line:light-dark(#1B153033,#FFFFFF33);
 --blue:light-dark(#4F78F2,#6E92FF);--green:light-dark(#25B47E,#35C88F);--violet:light-dark(#8D63EC,#A585F7);--orange:light-dark(#F58A3C,#FF9D54);--red:light-dark(#EC5555,#FF7272);--yellow:#FFCB45}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 :root[data-look=light][data-look]{color-scheme:light}:root[data-look=dark][data-look]{color-scheme:dark}
@@ -60,7 +60,7 @@ body.app button,body.app a,body.app code{app-region:no-drag;-webkit-app-region:n
 body.app #widget{width:100%}
 body.app #pill{position:fixed;inset:0;width:auto;app-region:drag;-webkit-app-region:drag}
 /* the page around it, outside the app */
-body.page{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:26px;padding:36px 16px;background:light-dark(#F1EEE6,#14121D)}
+body.page{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:26px;padding:36px 16px;background:light-dark(#F2F2F5,#14121D)}
 body.page #widget,body.page #pill{background:var(--paper);border-radius:18px;box-shadow:0 10px 30px #1b153026}
 #intro{max-width:440px;text-align:center;font-size:16px;line-height:1.5}
 #intro img{width:104px;height:104px;display:block;margin:0 auto 6px}
@@ -252,7 +252,7 @@ const iconSVG=()=>{
 <filter id="wax" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="15" xChannelSelector="R" yChannelSelector="G" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".05 .11" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8 5.6" result="g"/><feComposite in="s" in2="g" operator="in" result="top"/><feComponentTransfer in="s" result="base"><feFuncA type="linear" slope=".66"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="top"/></feMerge></filter>
 <filter id="ink" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="1" seed="9"/><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
 <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="13"/></filter></defs>
-<path d="${squircle}" fill="#000" opacity=".22" transform="translate(0 12)" filter="url(#soft)"/><path d="${squircle}" fill="#FFFEFA"/>
+<path d="${squircle}" fill="#000" opacity=".22" transform="translate(0 12)" filter="url(#soft)"/><path d="${squircle}" fill="#FCFCFD"/>
 ${seg(152,222,'#25B47E')}${seg(236,303,'#4F78F2')}${seg(317,388,'#8D63EC')}
 <path filter="url(#ink)" stroke="#1B1530" stroke-width="33" d="M716 330C664 408 606 488 562 560C534 606 500 662 452 646C404 626 418 552 476 556C530 562 552 622 612 636"/>
 <path d="${squircle}" stroke="#1B1530" stroke-opacity=".12" stroke-width="5"/></svg>`;
